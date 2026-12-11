@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container" style="max-width: 640px;">
+    <div class="page-header">
+      <div>
+        <h1>User Profile</h1>
+        <p class="page-subtitle">Manage your personal contact information.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card">
+      <form id="profileForm">
+        <div class="form-group">
+          <label for="fullName">Full Name</label>
+          <input type="text" id="fullName" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" class="form-control" disabled>
+        </div>
+        <div class="form-group">
+          <label for="mobileNumber">Mobile Number</label>
+          <input type="tel" id="mobileNumber" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label for="role">Account Role</label>
+          <input type="text" id="role" class="form-control" disabled>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </form>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar();
+      renderFooter();
+      loadProfile();
+    }
+
+    async function loadProfile() {
+      try {
+        const p = await api.get('/users/me');
+        document.getElementById('fullName').value = p.fullName;
+        document.getElementById('email').value = p.email;
+        document.getElementById('mobileNumber').value = p.mobileNumber;
+        document.getElementById('role').value = p.role;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      try {
+        const updated = await api.put('/users/me', {
+          fullName: document.getElementById('fullName').value,
+          mobileNumber: document.getElementById('mobileNumber').value
+        });
+        const current = auth.getUser();
+        current.fullName = updated.fullName;
+        sessionStorage.setItem('cq_user', JSON.stringify(current));
+        renderNavbar();
+        showAlert('alertBox', 'Profile updated successfully.', 'success');
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+  </script>
+</body>
+</html>

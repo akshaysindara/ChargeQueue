@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChargeQueue – Intelligent EV Charging Platform (Tamil Nadu)</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <section class="card" style="padding: 2.25rem; margin-bottom: 1.5rem;">
+      <span class="badge badge-success" style="margin-bottom: 0.75rem;">Tamil Nadu EV Network (Sample Demo Data)</span>
+      <h1 style="font-size: 2rem; color: var(--navy); margin-bottom: 0.75rem;">
+        Intelligent EV Charging Discovery, Navigation &amp; Queue Allocation
+      </h1>
+      <p style="color: var(--text-muted); max-width: 780px; margin-bottom: 1.25rem;">
+        ChargeQueue evaluates road distance, travel time, connector compatibility, charger speed, live port availability,
+        waiting queue time, and charging cost to recommend the most suitable charging hub—not just the closest pin.
+      </p>
+      <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+        <a href="/map.html" class="btn btn-primary">Explore Tamil Nadu Stations</a>
+        <a href="/route-planner.html" class="btn btn-secondary">Plan EV Route</a>
+        <a href="/register.html" class="btn btn-secondary">Create Driver Account</a>
+      </div>
+    </section>
+
+    <section class="grid grid-3" style="margin-bottom: 1.5rem;">
+      <div class="card">
+        <div class="card-title">1. Map-First Location Selection</div>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+          Click anywhere on the interactive OpenStreetMap of Tamil Nadu, search cities/areas via Nominatim, or optionally use GPS.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-title">2. Weighted Recommendation Engine</div>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+          Filters out closed or incompatible hubs and ranks stations using configurable weights with transparent explanations.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-title">3. Concurrency-Safe Booking &amp; Queue</div>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">
+          Pessimistic-locked slot reservations prevent double booking, while priority queues allocate freed chargers fairly.
+        </p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Quick Demo Credentials</div>
+      <p style="color: var(--text-muted); font-size: 0.92rem; margin-bottom: 0.5rem;">
+        You can register a new driver account or sign in with the seeded demonstration accounts:
+      </p>
+      <div class="grid grid-2">
+        <div style="background: var(--surface-alt); padding: 0.9rem; border-radius: 8px;">
+          <strong>EV Driver Demo:</strong><br>
+          Email: <code>driver@chargequeue.in</code> | Password: <code>Driver@123</code>
+        </div>
+        <div style="background: var(--surface-alt); padding: 0.9rem; border-radius: 8px;">
+          <strong>Administrator Demo:</strong><br>
+          Email: <code>admin@chargequeue.in</code> | Password: <code>Admin@123</code>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    renderNavbar('home');
+    renderFooter();
+  </script>
+</body>
+</html>

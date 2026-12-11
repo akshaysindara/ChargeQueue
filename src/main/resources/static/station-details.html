@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Station Details – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div id="stationHeader" class="card" style="margin-bottom: 1.25rem;">
+      <p class="empty-state">Loading station details...</p>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 class="card-title">Charging Ports &amp; Live Availability</h2>
+        <div id="chargersList"><p class="empty-state">Loading chargers...</p></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Charging Time Calculator</h2>
+        <form id="calcForm">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calcCapacity">Battery Capacity (kWh)</label>
+              <input type="number" step="0.1" id="calcCapacity" class="form-control" value="40.5" required>
+            </div>
+            <div class="form-group">
+              <label for="calcPower">Charger Power (kW)</label>
+              <input type="number" step="0.1" id="calcPower" class="form-control" value="50" required>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calcCurrent">Current %</label>
+              <input type="number" min="0" max="100" id="calcCurrent" class="form-control" value="25" required>
+            </div>
+            <div class="form-group">
+              <label for="calcTarget">Target %</label>
+              <input type="number" min="0" max="100" id="calcTarget" class="form-control" value="85" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Estimate Charging Time</button>
+        </form>
+        <div id="calcResult" style="margin-top: 1rem;"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    renderNavbar('map');
+    renderFooter();
+
+    const params = new URLSearchParams(window.location.search);
+    const stationId = params.get('id');
+
+    if (!stationId) {
+      showAlert('alertBox', 'No station ID provided.', 'danger');
+    } else {
+      loadStation();
+    }
+
+    async function loadStation() {
+      try {
+        const s = await api.get(`/stations/${stationId}`);
+        document.getElementById('stationHeader').innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+            <div>
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <h1 style="font-size:1.5rem;">${s.name}</h1>
+                ${statusBadge(s.status)}
+                ${s.isSampleData ? '<span class="badge badge-neutral">Sample Data</span>' : ''}
+              </div>
+              <p style="color:var(--text-muted); margin-top:0.25rem;">${s.address}, ${s.city}, ${s.district}, ${s.state} - ${s.postalCode}</p>
+              <p style="font-size:0.88rem; margin-top:0.4rem;">
+                <strong>Operator:</strong> ${s.operatorName} • <strong>Hours:</strong> ${s.operatingHours} •
+                <strong>Base Price:</strong> ₹${s.basePricePerKwh}/kWh • <strong>Queue:</strong> ${s.activeQueueCount} waiting (~${s.estimatedWaitMinutes} min)
+              </p>
+              <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.2rem;">Facilities: ${s.facilities || 'Standard bay'}</p>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <a href="/booking.html?stationId=${s.id}" class="btn btn-primary">Book Charging Slot</a>
+              <a href="/queue.html?stationId=${s.id}" class="btn btn-secondary">View / Join Queue</a>
+            </div>
+          </div>
+        `;
+
+        const cEl = document.getElementById('chargersList');
+        if (!s.chargers.length) {
+          cEl.innerHTML = '<div class="empty-state">No chargers configured at this station.</div>';
+        } else {
+          cEl.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr><th>Port</th><th>Connector</th><th>Type / Power</th><th>Price</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${s.chargers.map(c => `
+                <tr>
+                  <td><strong>${c.chargerCode}</strong></td>
+                  <td>${c.connectorType}</td>
+                  <td>${c.chargerType} • ${c.powerRatingKw} kW</td>
+                  <td>₹${c.pricePerKwh}/kWh</td>
+                  <td>${statusBadge(c.status)}</td>
+                  <td>
+                    ${c.status === 'AVAILABLE'
+                      ? `<a href="/booking.html?stationId=${s.id}&chargerId=${c.id}" class="btn btn-primary btn-sm">Reserve</a>`
+                      : `<a href="/queue.html?stationId=${s.id}" class="btn btn-secondary btn-sm">Queue</a>`}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table></div>`;
+        }
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    document.getElementById('calcForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api.post('/calculator/charging-time', {
+          batteryCapacityKwh: parseFloat(document.getElementById('calcCapacity').value),
+          chargerPowerKw: parseFloat(document.getElementById('calcPower').value),
+          currentBatteryPct: parseFloat(document.getElementById('calcCurrent').value),
+          targetBatteryPct: parseFloat(document.getElementById('calcTarget').value)
+        });
+        document.getElementById('calcResult').innerHTML = `
+          <div class="alert alert-info" style="margin-bottom:0;">
+            <strong>Estimated Time:</strong> ${res.formattedDuration} (${res.energyRequiredKwh} kWh at ${res.effectivePowerKw} kW effective)<br>
+            <small>${res.disclaimer}</small>
+          </div>
+        `;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+  </script>
+</body>
+</html>

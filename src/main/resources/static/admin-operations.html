@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bookings, Queues &amp; Sessions – ChargeQueue Admin</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Operations Monitor</h1>
+        <p class="page-subtitle">Monitor all driver bookings, waiting queues, active charging sessions, and registered users.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card" style="margin-bottom: 1.25rem;">
+      <h2 class="card-title">Active &amp; Recent Bookings</h2>
+      <div id="bookingsTable"><p class="empty-state">Loading bookings...</p></div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom: 1.25rem;">
+      <div class="card">
+        <h2 class="card-title">Active Waiting Queues</h2>
+        <div id="queuesTable"><p class="empty-state">Loading queues...</p></div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Charging Sessions</h2>
+        <div id="sessionsTable"><p class="empty-state">Loading sessions...</p></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Registered Drivers &amp; Admins</h2>
+      <div id="usersTable"><p class="empty-state">Loading users...</p></div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script src="/js/ws.js"></script>
+  <script>
+    if (auth.requireAuth(true)) {
+      renderNavbar('admin-ops');
+      renderFooter();
+      loadAll();
+      realtime.subscribePolling(loadAll, 15000);
+    }
+
+    async function loadAll() {
+      try {
+        const [bookings, queues, sessions, users] = await Promise.all([
+          api.get('/admin/bookings'),
+          api.get('/admin/queues'),
+          api.get('/admin/sessions'),
+          api.get('/admin/users')
+        ]);
+
+        document.getElementById('bookingsTable').innerHTML = bookings.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Ref</th><th>Driver</th><th>Station / Port</th><th>Start</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${bookings.map(b => `
+              <tr>
+                <td><strong>${b.bookingReference}</strong></td>
+                <td>${b.userName}</td>
+                <td>${b.stationName} (${b.chargerCode})</td>
+                <td>${b.startTime.replace('T', ' ').slice(0, 16)}</td>
+                <td>${statusBadge(b.status)}</td>
+                <td>${['CONFIRMED', 'PENDING'].includes(b.status) ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking(${b.id})">Cancel</button>` : '-'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>` : '<div class="empty-state">No bookings recorded.</div>';
+
+        document.getElementById('queuesTable').innerHTML = queues.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>Pos</th><th>Driver</th><th>Station</th><th>Score</th><th>Action</th></tr></thead>
+          <tbody>
+            ${queues.map(q => `
+              <tr>
+                <td>#${q.queuePosition}</td>
+                <td>${q.userName}</td>
+                <td>${q.stationName}</td>
+                <td>${q.priorityScore}</td>
+                <td><button class="btn btn-danger btn-sm" onclick="removeQueue(${q.id})">Remove</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>` : '<div class="empty-state">No vehicles waiting in queue.</div>';
+
+        document.getElementById('sessionsTable').innerHTML = sessions.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Driver</th><th>Station / Port</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${sessions.map(s => `
+              <tr>
+                <td>#${s.id}</td>
+                <td>${s.userName}</td>
+                <td>${s.stationName} (${s.chargerCode})</td>
+                <td>${statusBadge(s.status)}</td>
+                <td>${s.status === 'IN_PROGRESS' ? `<button class="btn btn-primary btn-sm" onclick="completeSession(${s.id})">Complete</button>` : `${s.energyDeliveredKwh} kWh`}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>` : '<div class="empty-state">No charging sessions recorded.</div>';
+
+        document.getElementById('usersTable').innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Mobile</th><th>Role</th></tr></thead>
+          <tbody>
+            ${users.map(u => `
+              <tr>
+                <td>#${u.id}</td>
+                <td>${u.fullName}</td>
+                <td>${u.email}</td>
+                <td>${u.mobileNumber}</td>
+                <td><span class="badge badge-neutral">${u.role}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    async function cancelBooking(id) {
+      await api.put(`/bookings/${id}/cancel`, {});
+      loadAll();
+    }
+    async function removeQueue(id) {
+      await api.del(`/queue/${id}`);
+      loadAll();
+    }
+    async function completeSession(id) {
+      await api.put(`/sessions/${id}/complete`, { interrupted: false });
+      loadAll();
+    }
+  </script>
+</body>
+</html>

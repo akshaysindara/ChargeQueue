@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Charging Sessions – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Charging Sessions</h1>
+        <p class="page-subtitle">Track active charging progress and complete or interrupt prototype sessions.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card">
+      <div id="sessionsContainer"><p class="empty-state">Loading sessions...</p></div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar('session');
+      renderFooter();
+      loadSessions();
+    }
+
+    async function loadSessions() {
+      try {
+        const list = await api.get('/sessions/my');
+        const el = document.getElementById('sessionsContainer');
+        if (!list.length) {
+          el.innerHTML = '<div class="empty-state">No charging sessions recorded yet. Start one from <a href="/bookings.html">My Bookings</a>.</div>';
+          return;
+        }
+        el.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Station / Port</th><th>Vehicle</th><th>Battery</th><th>Energy / Cost</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${list.map(s => `
+              <tr>
+                <td>#${s.id}</td>
+                <td><strong>${s.stationName}</strong><br><small>Port: ${s.chargerCode}</small></td>
+                <td>${s.vehicleLabel}</td>
+                <td>${s.initialBatteryPct}% → ${s.targetBatteryPct}%</td>
+                <td>${s.energyDeliveredKwh} kWh<br><small>₹${s.totalCost}</small></td>
+                <td>${statusBadge(s.status)}</td>
+                <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  ${s.status === 'IN_PROGRESS' ? `
+                    <button class="btn btn-primary btn-sm" onclick="completeSession(${s.id}, false)">Complete Session</button>
+                    <button class="btn btn-danger btn-sm" onclick="completeSession(${s.id}, true)">Interrupt</button>
+                  ` : '-'}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    async function completeSession(id, interrupted) {
+      try {
+        await api.put(`/sessions/${id}/complete`, { interrupted });
+        showAlert('alertBox', interrupted ? 'Session interrupted and charger released.' : 'Session completed! Charger released to next eligible driver.', 'success');
+        loadSessions();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+  </script>
+</body>
+</html>

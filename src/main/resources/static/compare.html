@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compare Stations – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Station Comparison &amp; Score Breakdown</h1>
+        <p class="page-subtitle">Compare evaluated charging stations across distance, availability, charging speed, wait time, and price.</p>
+      </div>
+      <a href="/map.html" class="btn btn-secondary">Back to Map</a>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card" style="margin-bottom: 1.25rem;">
+      <div class="form-row" style="align-items: end;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="citySelect">Center City</label>
+          <select id="citySelect" class="form-control"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="radiusKm">Radius (km)</label>
+          <select id="radiusKm" class="form-control">
+            <option value="20">20 km</option>
+            <option value="50">50 km</option>
+            <option value="150" selected>150 km</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="connectorType">Connector</label>
+          <select id="connectorType" class="form-control">
+            <option value="">All Connectors</option>
+            <option value="CCS2">CCS2</option>
+            <option value="TYPE_2">Type 2</option>
+            <option value="CHADEMO">CHAdeMO</option>
+          </select>
+        </div>
+        <button type="button" class="btn btn-primary" onclick="runComparison()">Run Comparison</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="compareTable"><p class="empty-state">Loading comparison...</p></div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    renderNavbar('compare');
+    renderFooter();
+
+    async function init() {
+      const cities = await api.get('/locations/cities');
+      const sel = document.getElementById('citySelect');
+      cities.forEach(c => sel.add(new Option(c.city, JSON.stringify(c))));
+      runComparison();
+    }
+    init();
+
+    async function runComparison() {
+      hideAlert('alertBox');
+      try {
+        const city = JSON.parse(document.getElementById('citySelect').value);
+        const radiusKm = parseFloat(document.getElementById('radiusKm').value);
+        const connectorType = document.getElementById('connectorType').value || null;
+
+        const res = await api.post('/recommendations/stations', {
+          latitude: city.latitude,
+          longitude: city.longitude,
+          radiusKm,
+          connectorType
+        });
+
+        const box = document.getElementById('compareTable');
+        if (!res.recommendations.length) {
+          box.innerHTML = '<div class="empty-state">No compatible open stations found in this radius.</div>';
+          return;
+        }
+
+        box.innerHTML = `<div class="table-wrap"><table>
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Station</th>
+              <th>Road Dist.</th>
+              <th>Available</th>
+              <th>Max Power</th>
+              <th>Price/kWh</th>
+              <th>Est. Charge</th>
+              <th>Overall Score</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${res.recommendations.map(r => `
+              <tr>
+                <td><strong>#${r.rank}</strong></td>
+                <td>
+                  <strong>${r.station.name}</strong><br>
+                  <small style="color:var(--text-muted);">${r.station.city}</small>
+                </td>
+                <td>${r.station.roadDistanceKm ?? r.station.haversineDistanceKm} km<br><small>${r.station.estimatedTravelMinutes ?? '-'} min</small></td>
+                <td>${r.station.availableChargers}/${r.station.totalChargers}</td>
+                <td>${r.station.maxPowerKw} kW</td>
+                <td>₹${r.station.basePricePerKwh}</td>
+                <td>${r.estimatedChargingMinutes} min<br><small>₹${r.estimatedCost}</small></td>
+                <td>
+                  <span class="badge badge-success">${r.recommendationScore}</span><br>
+                  <small style="color:var(--text-muted);">D:${r.scoreBreakdown.distanceScore} A:${r.scoreBreakdown.availabilityScore} S:${r.scoreBreakdown.chargingSpeedScore}</small>
+                </td>
+                <td><a href="/station-details.html?id=${r.station.id}" class="btn btn-primary btn-sm">Select</a></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+  </script>
+</body>
+</html>

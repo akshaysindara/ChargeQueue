@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Stations – ChargeQueue Admin</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Station Management</h1>
+        <p class="page-subtitle">Add, edit, update operating status, or remove charging stations.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="split-layout">
+      <div class="card">
+        <h2 class="card-title" id="formTitle">Add Charging Station</h2>
+        <form id="stationForm">
+          <input type="hidden" id="stationId">
+          <div class="form-group"><label>Station Name</label><input id="name" class="form-control" required></div>
+          <div class="form-group"><label>Operator Name</label><input id="operatorName" class="form-control" required value="ChargeQueue TN"></div>
+          <div class="form-group"><label>Address</label><input id="address" class="form-control" required></div>
+          <div class="form-row">
+            <div class="form-group"><label>City</label><input id="city" class="form-control" required></div>
+            <div class="form-group"><label>District</label><input id="district" class="form-control" required></div>
+            <div class="form-group"><label>Postal Code</label><input id="postalCode" class="form-control" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Latitude</label><input type="number" step="0.0001" id="latitude" class="form-control" required></div>
+            <div class="form-group"><label>Longitude</label><input type="number" step="0.0001" id="longitude" class="form-control" required></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Base Price (₹/kWh)</label><input type="number" step="0.5" id="basePricePerKwh" class="form-control" required value="16.00"></div>
+            <div class="form-group"><label>Status</label>
+              <select id="status" class="form-control">
+                <option value="OPEN">OPEN</option>
+                <option value="CLOSED">CLOSED</option>
+                <option value="MAINTENANCE">MAINTENANCE</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group"><label>Facilities</label><input id="facilities" class="form-control" value="Restroom, Cafe, Parking"></div>
+          <div style="display:flex; gap:0.5rem;">
+            <button type="submit" class="btn btn-primary" style="flex:1;">Save Station</button>
+            <button type="button" class="btn btn-secondary" onclick="resetForm()">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">All Charging Stations</h2>
+        <div id="stationsTable"><p class="empty-state">Loading stations...</p></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth(true)) {
+      renderNavbar('admin-stations');
+      renderFooter();
+      loadStations();
+    }
+
+    let stationsCache = [];
+
+    async function loadStations() {
+      stationsCache = await api.get('/admin/stations');
+      document.getElementById('stationsTable').innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Station</th><th>City</th><th>Ports</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${stationsCache.map(s => `
+            <tr>
+              <td><strong>${s.name}</strong><br><small>${s.address}</small></td>
+              <td>${s.city}</td>
+              <td>${s.availableChargers}/${s.totalChargers}</td>
+              <td>₹${s.basePricePerKwh}</td>
+              <td>${statusBadge(s.status)}</td>
+              <td style="display:flex; gap:0.4rem;">
+                <button class="btn btn-secondary btn-sm" onclick="editStation(${s.id})">Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteStation(${s.id})">Delete</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table></div>`;
+    }
+
+    function editStation(id) {
+      const s = stationsCache.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('formTitle').textContent = 'Edit Charging Station';
+      document.getElementById('stationId').value = s.id;
+      document.getElementById('name').value = s.name;
+      document.getElementById('operatorName').value = s.operatorName;
+      document.getElementById('address').value = s.address;
+      document.getElementById('city').value = s.city;
+      document.getElementById('district').value = s.district;
+      document.getElementById('postalCode').value = s.postalCode;
+      document.getElementById('latitude').value = s.latitude;
+      document.getElementById('longitude').value = s.longitude;
+      document.getElementById('basePricePerKwh').value = s.basePricePerKwh;
+      document.getElementById('status').value = s.status;
+      document.getElementById('facilities').value = s.facilities || '';
+    }
+
+    function resetForm() {
+      document.getElementById('formTitle').textContent = 'Add Charging Station';
+      document.getElementById('stationId').value = '';
+      document.getElementById('stationForm').reset();
+    }
+
+    async function deleteStation(id) {
+      if (!confirm('Delete this station and all its chargers?')) return;
+      try {
+        await api.del(`/stations/${id}`);
+        showAlert('alertBox', 'Station removed.', 'success');
+        loadStations();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    document.getElementById('stationForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      const id = document.getElementById('stationId').value;
+      const payload = {
+        name: document.getElementById('name').value,
+        operatorName: document.getElementById('operatorName').value,
+        address: document.getElementById('address').value,
+        city: document.getElementById('city').value,
+        district: document.getElementById('district').value,
+        postalCode: document.getElementById('postalCode').value,
+        latitude: parseFloat(document.getElementById('latitude').value),
+        longitude: parseFloat(document.getElementById('longitude').value),
+        basePricePerKwh: parseFloat(document.getElementById('basePricePerKwh').value),
+        status: document.getElementById('status').value,
+        facilities: document.getElementById('facilities').value,
+        isSampleData: true
+      };
+      try {
+        if (id) await api.put(`/stations/${id}`, payload);
+        else await api.post('/stations', payload);
+        showAlert('alertBox', 'Station saved successfully.', 'success');
+        resetForm();
+        loadStations();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+  </script>
+</body>
+</html>

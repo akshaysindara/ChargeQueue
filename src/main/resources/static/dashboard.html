@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Driver Dashboard – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Driver Dashboard</h1>
+        <p class="page-subtitle" id="welcomeText">Overview of your EVs, bookings, queue position, and notifications.</p>
+      </div>
+      <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+        <a href="/map.html" class="btn btn-primary">Find Charging Stations</a>
+        <a href="/route-planner.html" class="btn btn-secondary">Plan Route</a>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <section class="grid grid-4" style="margin-bottom: 1.5rem;">
+      <div class="card stat-card">
+        <span class="stat-label">Registered EVs</span>
+        <span class="stat-value" id="statVehicles">-</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Active Bookings</span>
+        <span class="stat-value" id="statBookings">-</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Queue Entries</span>
+        <span class="stat-value" id="statQueue">-</span>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Active Sessions</span>
+        <span class="stat-value" id="statSessions">-</span>
+      </div>
+    </section>
+
+    <section class="grid grid-2">
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+          <h2 class="card-title" style="margin: 0;">Recent Notifications</h2>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="markRead()">Mark All Read</button>
+        </div>
+        <div id="notificationsList"><p class="empty-state">Loading notifications...</p></div>
+      </div>
+
+      <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+          <h2 class="card-title" style="margin: 0;">My EVs</h2>
+          <a href="/vehicles.html" class="btn btn-secondary btn-sm">Manage Vehicles</a>
+        </div>
+        <div id="vehiclesList"><p class="empty-state">Loading vehicles...</p></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script src="/js/ws.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar('dashboard');
+      renderFooter();
+      const u = auth.getUser();
+      if (u) document.getElementById('welcomeText').textContent = `Welcome back, ${u.fullName}.`;
+      loadDashboard();
+      realtime.subscribePolling(loadDashboard, 15000);
+    }
+
+    async function loadDashboard() {
+      try {
+        const [vehicles, bookings, queues, sessions, notifications] = await Promise.all([
+          api.get('/vehicles'),
+          api.get('/bookings/my'),
+          api.get('/queue/my'),
+          api.get('/sessions/my'),
+          api.get('/notifications')
+        ]);
+
+        document.getElementById('statVehicles').textContent = vehicles.length;
+        document.getElementById('statBookings').textContent = bookings.filter(b => ['CONFIRMED', 'PENDING'].includes(b.status)).length;
+        document.getElementById('statQueue').textContent = queues.filter(q => ['WAITING', 'ALLOCATED'].includes(q.status)).length;
+        document.getElementById('statSessions').textContent = sessions.filter(s => s.status === 'IN_PROGRESS').length;
+
+        const vEl = document.getElementById('vehiclesList');
+        if (!vehicles.length) {
+          vEl.innerHTML = '<div class="empty-state">No EV registered yet. <a href="/vehicles.html">Add your first EV</a>.</div>';
+        } else {
+          vEl.innerHTML = vehicles.map(v => `
+            <div style="padding: 0.65rem 0; border-bottom: 1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <strong>${v.manufacturer} ${v.model}</strong> <span class="badge badge-neutral">${v.registrationNumber}</span><br>
+                <small style="color:var(--text-muted);">${v.supportedConnectorType} • ${v.batteryCapacityKwh} kWh • Battery: ${v.currentBatteryPct}% → ${v.desiredBatteryPct}%</small>
+              </div>
+              <a href="/map.html?vehicleId=${v.id}" class="btn btn-primary btn-sm">Find Station</a>
+            </div>
+          `).join('');
+        }
+
+        const nEl = document.getElementById('notificationsList');
+        if (!notifications.length) {
+          nEl.innerHTML = '<div class="empty-state">No notifications yet.</div>';
+        } else {
+          nEl.innerHTML = notifications.slice(0, 6).map(n => `
+            <div style="padding: 0.65rem 0; border-bottom: 1px solid var(--border);">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${n.title}</strong>
+                ${n.isRead ? '' : '<span class="badge badge-info">NEW</span>'}
+              </div>
+              <p style="font-size:0.88rem; color:var(--text-muted); margin-top:0.2rem;">${n.message}</p>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    async function markRead() {
+      await api.put('/notifications/read-all', {});
+      loadDashboard();
+    }
+  </script>
+</body>
+</html>

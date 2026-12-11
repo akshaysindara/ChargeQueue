@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Vehicles – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Vehicle Management</h1>
+        <p class="page-subtitle">Register your EVs and update battery levels before planning a trip.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="split-layout">
+      <div class="card">
+        <h2 class="card-title" id="formTitle">Register New EV</h2>
+        <form id="vehicleForm">
+          <input type="hidden" id="vehicleId">
+          <div class="form-group">
+            <label for="registrationNumber">Registration Number</label>
+            <input type="text" id="registrationNumber" class="form-control" required placeholder="TN09EV1234">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="manufacturer">Manufacturer</label>
+              <input type="text" id="manufacturer" class="form-control" required placeholder="Tata / MG / Hyundai">
+            </div>
+            <div class="form-group">
+              <label for="model">Model</label>
+              <input type="text" id="model" class="form-control" required placeholder="Nexon EV Max">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="vehicleCategory">Category</label>
+              <select id="vehicleCategory" class="form-control">
+                <option value="FOUR_WHEELER">Four Wheeler</option>
+                <option value="SUV">SUV</option>
+                <option value="TWO_WHEELER">Two Wheeler</option>
+                <option value="THREE_WHEELER">Three Wheeler</option>
+                <option value="COMMERCIAL">Commercial</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="supportedConnectorType">Connector Type</label>
+              <select id="supportedConnectorType" class="form-control">
+                <option value="CCS2">CCS2</option>
+                <option value="TYPE_2">Type 2 (AC)</option>
+                <option value="CHADEMO">CHAdeMO</option>
+                <option value="BHARAT_DC001">Bharat DC-001</option>
+                <option value="BHARAT_AC001">Bharat AC-001</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="batteryCapacityKwh">Battery Capacity (kWh)</label>
+              <input type="number" step="0.1" min="1" max="300" id="batteryCapacityKwh" class="form-control" required value="40.5">
+            </div>
+            <div class="form-group">
+              <label for="efficiencyKwhPer100Km">Consumption (kWh/100km)</label>
+              <input type="number" step="0.5" min="5" max="60" id="efficiencyKwhPer100Km" class="form-control" value="15.0">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="currentBatteryPct">Current Battery (%)</label>
+              <input type="number" step="1" min="0" max="100" id="currentBatteryPct" class="form-control" required value="30">
+            </div>
+            <div class="form-group">
+              <label for="desiredBatteryPct">Desired Battery (%)</label>
+              <input type="number" step="1" min="0" max="100" id="desiredBatteryPct" class="form-control" required value="80">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="maxAcPowerKw">Max AC Power (kW)</label>
+              <input type="number" step="0.1" min="0" id="maxAcPowerKw" class="form-control" required value="7.2">
+            </div>
+            <div class="form-group">
+              <label for="maxDcPowerKw">Max DC Power (kW)</label>
+              <input type="number" step="0.1" min="0" id="maxDcPowerKw" class="form-control" required value="50.0">
+            </div>
+          </div>
+          <div style="display:flex; gap:0.5rem;">
+            <button type="submit" class="btn btn-primary" style="flex:1;">Save Vehicle</button>
+            <button type="button" class="btn btn-secondary" onclick="resetForm()">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Registered Vehicles</h2>
+        <div id="vehiclesContainer"><p class="empty-state">Loading vehicles...</p></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar('vehicles');
+      renderFooter();
+      loadVehicles();
+    }
+
+    let vehiclesCache = [];
+
+    async function loadVehicles() {
+      try {
+        vehiclesCache = await api.get('/vehicles');
+        const c = document.getElementById('vehiclesContainer');
+        if (!vehiclesCache.length) {
+          c.innerHTML = '<div class="empty-state">No vehicles registered yet. Use the form on the left to add your EV.</div>';
+          return;
+        }
+        c.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr>
+            <th>Vehicle</th><th>Connector</th><th>Battery</th><th>Max Power</th><th>Actions</th>
+          </tr></thead>
+          <tbody>
+            ${vehiclesCache.map(v => `
+              <tr>
+                <td><strong>${v.manufacturer} ${v.model}</strong><br><small>${v.registrationNumber} • ${v.vehicleCategory}</small></td>
+                <td><span class="badge badge-info">${v.supportedConnectorType}</span></td>
+                <td>${v.batteryCapacityKwh} kWh<br><small>${v.currentBatteryPct}% → ${v.desiredBatteryPct}%</small></td>
+                <td>AC: ${v.maxAcPowerKw} kW<br>DC: ${v.maxDcPowerKw} kW</td>
+                <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  <button class="btn btn-secondary btn-sm" onclick="editVehicle(${v.id})">Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteVehicle(${v.id})">Delete</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    function editVehicle(id) {
+      const v = vehiclesCache.find(x => x.id === id);
+      if (!v) return;
+      document.getElementById('formTitle').textContent = 'Edit EV Details';
+      document.getElementById('vehicleId').value = v.id;
+      document.getElementById('registrationNumber').value = v.registrationNumber;
+      document.getElementById('manufacturer').value = v.manufacturer;
+      document.getElementById('model').value = v.model;
+      document.getElementById('vehicleCategory').value = v.vehicleCategory;
+      document.getElementById('supportedConnectorType').value = v.supportedConnectorType;
+      document.getElementById('batteryCapacityKwh').value = v.batteryCapacityKwh;
+      document.getElementById('efficiencyKwhPer100Km').value = v.efficiencyKwhPer100Km;
+      document.getElementById('currentBatteryPct').value = v.currentBatteryPct;
+      document.getElementById('desiredBatteryPct').value = v.desiredBatteryPct;
+      document.getElementById('maxAcPowerKw').value = v.maxAcPowerKw;
+      document.getElementById('maxDcPowerKw').value = v.maxDcPowerKw;
+    }
+
+    function resetForm() {
+      document.getElementById('formTitle').textContent = 'Register New EV';
+      document.getElementById('vehicleId').value = '';
+      document.getElementById('vehicleForm').reset();
+    }
+
+    async function deleteVehicle(id) {
+      if (!confirm('Remove this vehicle?')) return;
+      try {
+        await api.del(`/vehicles/${id}`);
+        showAlert('alertBox', 'Vehicle deleted.', 'success');
+        loadVehicles();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    document.getElementById('vehicleForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      const id = document.getElementById('vehicleId').value;
+      const payload = {
+        registrationNumber: document.getElementById('registrationNumber').value,
+        manufacturer: document.getElementById('manufacturer').value,
+        model: document.getElementById('model').value,
+        vehicleCategory: document.getElementById('vehicleCategory').value,
+        supportedConnectorType: document.getElementById('supportedConnectorType').value,
+        batteryCapacityKwh: parseFloat(document.getElementById('batteryCapacityKwh').value),
+        efficiencyKwhPer100Km: parseFloat(document.getElementById('efficiencyKwhPer100Km').value),
+        currentBatteryPct: parseFloat(document.getElementById('currentBatteryPct').value),
+        desiredBatteryPct: parseFloat(document.getElementById('desiredBatteryPct').value),
+        maxAcPowerKw: parseFloat(document.getElementById('maxAcPowerKw').value),
+        maxDcPowerKw: parseFloat(document.getElementById('maxDcPowerKw').value)
+      };
+      try {
+        if (id) {
+          await api.put(`/vehicles/${id}`, payload);
+          showAlert('alertBox', 'Vehicle updated successfully.', 'success');
+        } else {
+          await api.post('/vehicles', payload);
+          showAlert('alertBox', 'Vehicle registered successfully.', 'success');
+        }
+        resetForm();
+        loadVehicles();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Book Charging Slot – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container" style="max-width: 720px;">
+    <div class="page-header">
+      <div>
+        <h1>Reserve a Charging Slot</h1>
+        <p class="page-subtitle">Select your EV, compatible charger port, and preferred arrival time.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card">
+      <form id="bookingForm">
+        <div class="form-group">
+          <label for="stationId">Charging Station</label>
+          <select id="stationId" class="form-control" required onchange="loadChargers()"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="vehicleId">Your Electric Vehicle</label>
+          <select id="vehicleId" class="form-control" required onchange="syncVehicleBattery()"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="chargerId">Charging Port</label>
+          <select id="chargerId" class="form-control" required></select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="startTime">Preferred Start Time</label>
+            <input type="datetime-local" id="startTime" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="currentBatteryPct">Current Battery (%)</label>
+            <input type="number" min="0" max="100" id="currentBatteryPct" class="form-control" value="25" required>
+          </div>
+          <div class="form-group">
+            <label for="targetBatteryPct">Target Battery (%)</label>
+            <input type="number" min="1" max="100" id="targetBatteryPct" class="form-control" value="85" required>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          <button type="submit" id="bookBtn" class="btn btn-primary">Confirm Slot Booking</button>
+          <button type="button" class="btn btn-secondary" onclick="goToQueue()">Port Busy? Join Waiting Queue</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    let vehiclesCache = [];
+    if (auth.requireAuth()) {
+      renderNavbar('bookings');
+      renderFooter();
+      init();
+    }
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const preStation = params.get('stationId');
+      const preCharger = params.get('chargerId');
+
+      const now = new Date(Date.now() + 10 * 60000);
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('startTime').value = now.toISOString().slice(0, 16);
+
+      try {
+        const [stations, vehicles] = await Promise.all([api.get('/stations'), api.get('/vehicles')]);
+        vehiclesCache = vehicles;
+
+        const sSel = document.getElementById('stationId');
+        stations.forEach(s => sSel.add(new Option(`${s.name} (${s.city})`, s.id)));
+        if (preStation) sSel.value = preStation;
+
+        const vSel = document.getElementById('vehicleId');
+        if (!vehicles.length) {
+          showAlert('alertBox', 'Please register an EV before booking a charging slot.', 'warning');
+          vSel.add(new Option('No vehicles registered', ''));
+        } else {
+          vehicles.forEach(v => vSel.add(new Option(`${v.manufacturer} ${v.model} (${v.supportedConnectorType})`, v.id)));
+          syncVehicleBattery();
+        }
+
+        await loadChargers(preCharger);
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    function syncVehicleBattery() {
+      const vid = Number(document.getElementById('vehicleId').value);
+      const v = vehiclesCache.find(x => x.id === vid);
+      if (v) {
+        document.getElementById('currentBatteryPct').value = v.currentBatteryPct;
+        document.getElementById('targetBatteryPct').value = v.desiredBatteryPct;
+      }
+    }
+
+    async function loadChargers(preChargerId = null) {
+      const sid = document.getElementById('stationId').value;
+      if (!sid) return;
+      const chargers = await api.get(`/stations/${sid}/chargers`);
+      const cSel = document.getElementById('chargerId');
+      cSel.innerHTML = '';
+      chargers.forEach(c => {
+        cSel.add(new Option(`${c.chargerCode} • ${c.connectorType} (${c.powerRatingKw} kW) [${c.status}] - ₹${c.pricePerKwh}/kWh`, c.id));
+      });
+      if (preChargerId) cSel.value = preChargerId;
+    }
+
+    function goToQueue() {
+      const sid = document.getElementById('stationId').value;
+      window.location.href = `/queue.html?stationId=${sid}`;
+    }
+
+    document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      const btn = document.getElementById('bookBtn');
+      btn.disabled = true;
+      btn.textContent = 'Reserving...';
+      try {
+        const res = await api.post('/bookings', {
+          stationId: Number(document.getElementById('stationId').value),
+          vehicleId: Number(document.getElementById('vehicleId').value),
+          chargerId: Number(document.getElementById('chargerId').value),
+          startTime: document.getElementById('startTime').value + ':00',
+          currentBatteryPct: parseFloat(document.getElementById('currentBatteryPct').value),
+          targetBatteryPct: parseFloat(document.getElementById('targetBatteryPct').value)
+        });
+        showAlert('alertBox', `Booking confirmed! Reference: ${res.bookingReference}. Redirecting to My Bookings...`, 'success');
+        setTimeout(() => { window.location.href = '/bookings.html'; }, 1200);
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Confirm Slot Booking';
+      }
+    });
+  </script>
+</body>
+</html>

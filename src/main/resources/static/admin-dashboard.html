@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Administrator Dashboard</h1>
+        <p class="page-subtitle">Real-time platform metrics calculated directly from MySQL records.</p>
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <a href="/admin-stations.html" class="btn btn-primary">Manage Stations</a>
+        <a href="/admin-chargers.html" class="btn btn-secondary">Manage Chargers</a>
+        <a href="/admin-operations.html" class="btn btn-secondary">Monitor Operations</a>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <section class="grid grid-4" style="margin-bottom: 1.5rem;" id="metricsGrid">
+      <div class="card stat-card"><span class="stat-label">Stations (Open / Total)</span><span class="stat-value" id="mStations">-</span></div>
+      <div class="card stat-card"><span class="stat-label">Chargers (Avail / Total)</span><span class="stat-value" id="mChargers">-</span></div>
+      <div class="card stat-card"><span class="stat-label">Drivers / Vehicles</span><span class="stat-value" id="mUsers">-</span></div>
+      <div class="card stat-card"><span class="stat-label">Bookings / Queue / Sessions</span><span class="stat-value" id="mOps">-</span></div>
+    </section>
+
+    <section class="grid grid-2" style="margin-bottom: 1.5rem;">
+      <div class="card">
+        <h2 class="card-title">Charger Availability Breakdown</h2>
+        <div id="chargerChart"></div>
+      </div>
+      <div class="card">
+        <h2 class="card-title">Booking Status Statistics</h2>
+        <div id="bookingChart"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Station Utilization</h2>
+      <div id="utilTable"><p class="empty-state">Loading station utilization...</p></div>
+    </section>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script src="/js/ws.js"></script>
+  <script>
+    if (auth.requireAuth(true)) {
+      renderNavbar('admin');
+      renderFooter();
+      loadMetrics();
+      realtime.subscribePolling(loadMetrics, 15000);
+    }
+
+    async function loadMetrics() {
+      try {
+        const d = await api.get('/admin/dashboard');
+        document.getElementById('mStations').textContent = `${d.openStations} / ${d.totalStations}`;
+        document.getElementById('mChargers').textContent = `${d.availableChargers} / ${d.totalChargers}`;
+        document.getElementById('mUsers').textContent = `${d.totalDrivers} / ${d.totalVehicles}`;
+        document.getElementById('mOps').textContent = `${d.activeBookings} / ${d.waitingQueueCount} / ${d.activeSessions}`;
+
+        renderBarChart('chargerChart', d.chargersByStatus, Math.max(1, d.totalChargers));
+        const totalBookings = Object.values(d.bookingsByStatus).reduce((a, b) => a + b, 0);
+        renderBarChart('bookingChart', d.bookingsByStatus, Math.max(1, totalBookings));
+
+        document.getElementById('utilTable').innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>Station</th><th>City</th><th>Available</th><th>Occupied</th><th>Reserved</th><th>Queue</th><th>Utilization</th></tr></thead>
+          <tbody>
+            ${d.stationUtilization.map(u => `
+              <tr>
+                <td><strong>${u.stationName}</strong></td>
+                <td>${u.city}</td>
+                <td>${u.availableChargers}/${u.totalChargers}</td>
+                <td>${u.occupiedChargers}</td>
+                <td>${u.reservedChargers}</td>
+                <td>${u.queueCount}</td>
+                <td><strong>${u.utilizationPct}%</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    function renderBarChart(containerId, mapObj, total) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = Object.entries(mapObj).map(([k, v]) => {
+        const pct = Math.round((v / total) * 100);
+        return `
+          <div style="margin-bottom:0.65rem;">
+            <div style="display:flex; justify-content:space-between; font-size:0.86rem; margin-bottom:0.2rem;">
+              <span>${k}</span><strong>${v} (${pct}%)</strong>
+            </div>
+            <div style="background:var(--surface-alt); height:10px; border-radius:999px; overflow:hidden;">
+              <div style="width:${pct}%; background:var(--primary); height:100%;"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>

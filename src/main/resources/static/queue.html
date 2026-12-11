@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Queue Status – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Priority Waiting Queue</h1>
+        <p class="page-subtitle">Join a station's priority queue when ports are busy. Higher battery urgency and longer wait times receive higher priority.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="split-layout">
+      <div class="card">
+        <h2 class="card-title">Join Station Queue</h2>
+        <form id="joinForm">
+          <div class="form-group">
+            <label for="stationId">Station</label>
+            <select id="stationId" class="form-control" required onchange="loadStationQueue()"></select>
+          </div>
+          <div class="form-group">
+            <label for="vehicleId">Vehicle</label>
+            <select id="vehicleId" class="form-control" required></select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="currentPct">Current Battery %</label>
+              <input type="number" min="0" max="100" id="currentPct" class="form-control" value="18" required>
+            </div>
+            <div class="form-group">
+              <label for="desiredPct">Desired Battery %</label>
+              <input type="number" min="1" max="100" id="desiredPct" class="form-control" value="80" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Join Priority Queue</button>
+        </form>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:1.25rem;">
+        <div class="card">
+          <h2 class="card-title">My Queue Entries</h2>
+          <div id="myQueues"><p class="empty-state">Loading your queue status...</p></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Live Station Queue</h2>
+          <div id="stationQueue"><p class="empty-state">Select a station to view its waiting queue.</p></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script src="/js/ws.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar('queue');
+      renderFooter();
+      init();
+      realtime.subscribePolling(() => { loadMyQueues(); loadStationQueue(); }, 10000);
+    }
+
+    async function init() {
+      const preStation = new URLSearchParams(window.location.search).get('stationId');
+      const [stations, vehicles] = await Promise.all([api.get('/stations'), api.get('/vehicles')]);
+      const sSel = document.getElementById('stationId');
+      stations.forEach(s => sSel.add(new Option(`${s.name} (${s.city})`, s.id)));
+      if (preStation) sSel.value = preStation;
+
+      const vSel = document.getElementById('vehicleId');
+      vehicles.forEach(v => vSel.add(new Option(`${v.manufacturer} ${v.model} (${v.supportedConnectorType})`, v.id)));
+
+      loadMyQueues();
+      loadStationQueue();
+    }
+
+    async function loadMyQueues() {
+      const list = await api.get('/queue/my');
+      const el = document.getElementById('myQueues');
+      if (!list.length) {
+        el.innerHTML = '<div class="empty-state">You are not in any queue.</div>';
+        return;
+      }
+      el.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Station</th><th>Pos</th><th>Priority</th><th>Est. Wait</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          ${list.map(q => `
+            <tr>
+              <td><strong>${q.stationName}</strong><br><small>${q.preferredConnectorType}</small></td>
+              <td>${q.queuePosition > 0 ? '#' + q.queuePosition : '-'}</td>
+              <td>${q.priorityScore}</td>
+              <td>${q.estimatedWaitMinutes} min</td>
+              <td>${statusBadge(q.status)} ${q.allocatedChargerCode ? `<small>(${q.allocatedChargerCode})</small>` : ''}</td>
+              <td style="display:flex; gap:0.4rem;">
+                ${q.status === 'ALLOCATED' ? `<button class="btn btn-primary btn-sm" onclick="startFromQueue(${q.id})">Start Charging</button>` : ''}
+                ${['WAITING', 'ALLOCATED'].includes(q.status) ? `<button class="btn btn-danger btn-sm" onclick="leaveQueue(${q.id})">Leave</button>` : '-'}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table></div>`;
+    }
+
+    async function loadStationQueue() {
+      const sid = document.getElementById('stationId').value;
+      if (!sid) return;
+      const list = await api.get(`/queue/station/${sid}`);
+      const el = document.getElementById('stationQueue');
+      if (!list.length) {
+        el.innerHTML = '<div class="empty-state">No vehicles currently waiting at this station.</div>';
+        return;
+      }
+      el.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Pos</th><th>Driver / EV</th><th>Connector</th><th>Battery</th><th>Score</th><th>Status</th></tr></thead>
+        <tbody>
+          ${list.map(q => `
+            <tr>
+              <td><strong>#${q.queuePosition}</strong></td>
+              <td>${q.userName}<br><small>${q.vehicleLabel}</small></td>
+              <td>${q.preferredConnectorType}</td>
+              <td>${q.batteryUrgencyPct}% → ${q.desiredBatteryPct}%</td>
+              <td>${q.priorityScore}</td>
+              <td>${statusBadge(q.status)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table></div>`;
+    }
+
+    document.getElementById('joinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      try {
+        await api.post('/queue/join', {
+          stationId: Number(document.getElementById('stationId').value),
+          vehicleId: Number(document.getElementById('vehicleId').value),
+          currentBatteryPct: parseFloat(document.getElementById('currentPct').value),
+          desiredBatteryPct: parseFloat(document.getElementById('desiredPct').value)
+        });
+        showAlert('alertBox', 'Added to station priority queue.', 'success');
+        loadMyQueues();
+        loadStationQueue();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+
+    async function leaveQueue(id) {
+      await api.del(`/queue/${id}`);
+      loadMyQueues();
+      loadStationQueue();
+    }
+
+    async function startFromQueue(queueEntryId) {
+      try {
+        await api.post('/sessions/start', { queueEntryId });
+        window.location.href = '/session.html';
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+  </script>
+</body>
+</html>

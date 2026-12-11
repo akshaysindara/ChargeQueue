@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Bookings – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>My Charging Bookings</h1>
+        <p class="page-subtitle">View upcoming reservations, start charging sessions, or cancel slots.</p>
+      </div>
+      <a href="/booking.html" class="btn btn-primary">New Booking</a>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="card">
+      <div id="bookingsContainer"><p class="empty-state">Loading bookings...</p></div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth()) {
+      renderNavbar('bookings');
+      renderFooter();
+      loadBookings();
+    }
+
+    async function loadBookings() {
+      try {
+        const list = await api.get('/bookings/my');
+        const c = document.getElementById('bookingsContainer');
+        if (!list.length) {
+          c.innerHTML = '<div class="empty-state">No bookings found. <a href="/booking.html">Reserve your first charging slot</a>.</div>';
+          return;
+        }
+        c.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr>
+            <th>Reference</th><th>Station &amp; Port</th><th>Vehicle</th><th>Time Window</th><th>Est. Cost</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody>
+            ${list.map(b => `
+              <tr>
+                <td><strong>${b.bookingReference}</strong></td>
+                <td>${b.stationName}<br><small>${b.chargerCode} (${b.connectorType} • ${b.chargerPowerKw} kW)</small></td>
+                <td>${b.vehicleLabel}</td>
+                <td>${b.startTime.replace('T', ' ').slice(0, 16)}<br><small>${b.estimatedDurationMinutes} min</small></td>
+                <td>₹${b.estimatedCost}<br><small>${b.estimatedEnergyKwh} kWh</small></td>
+                <td>${statusBadge(b.status)}</td>
+                <td style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  ${['CONFIRMED', 'PENDING'].includes(b.status) ? `
+                    <button class="btn btn-primary btn-sm" onclick="startSession(${b.id})">Start Charging</button>
+                    <button class="btn btn-danger btn-sm" onclick="cancelBooking(${b.id})">Cancel</button>
+                  ` : '-'}
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    async function startSession(bookingId) {
+      try {
+        await api.post('/sessions/start', { bookingId });
+        window.location.href = '/session.html';
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    async function cancelBooking(id) {
+      if (!confirm('Cancel this booking and release the port?')) return;
+      try {
+        await api.put(`/bookings/${id}/cancel`, {});
+        showAlert('alertBox', 'Booking cancelled and port released.', 'success');
+        loadBookings();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+  </script>
+</body>
+</html>

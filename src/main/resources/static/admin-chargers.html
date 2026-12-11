@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Charger Management – ChargeQueue Admin</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Charger Port Management</h1>
+        <p class="page-subtitle">Add charging ports to stations and update live port statuses.</p>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert hidden"></div>
+
+    <div class="split-layout">
+      <div class="card">
+        <h2 class="card-title">Add Charging Port</h2>
+        <form id="chargerForm">
+          <div class="form-group">
+            <label>Station</label>
+            <select id="stationId" class="form-control" required onchange="loadChargers()"></select>
+          </div>
+          <div class="form-group"><label>Charger Code</label><input id="chargerCode" class="form-control" required placeholder="P1-DC4"></div>
+          <div class="form-row">
+            <div class="form-group"><label>Connector</label>
+              <select id="connectorType" class="form-control">
+                <option value="CCS2">CCS2</option>
+                <option value="TYPE_2">TYPE_2</option>
+                <option value="CHADEMO">CHADEMO</option>
+                <option value="BHARAT_DC001">BHARAT_DC001</option>
+                <option value="BHARAT_AC001">BHARAT_AC001</option>
+              </select>
+            </div>
+            <div class="form-group"><label>Type</label>
+              <select id="chargerType" class="form-control">
+                <option value="DC">DC</option>
+                <option value="AC">AC</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Power (kW)</label><input type="number" step="0.5" id="powerRatingKw" class="form-control" value="60" required></div>
+            <div class="form-group"><label>Price (₹/kWh)</label><input type="number" step="0.5" id="pricePerKwh" class="form-control" value="18" required></div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Add Charger Port</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Station Chargers</h2>
+        <div id="chargersTable"><p class="empty-state">Select a station to manage chargers.</p></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    if (auth.requireAuth(true)) {
+      renderNavbar('admin-chargers');
+      renderFooter();
+      init();
+    }
+
+    async function init() {
+      const stations = await api.get('/admin/stations');
+      const sel = document.getElementById('stationId');
+      stations.forEach(s => sel.add(new Option(`${s.name} (${s.city})`, s.id)));
+      loadChargers();
+    }
+
+    async function loadChargers() {
+      const sid = document.getElementById('stationId').value;
+      if (!sid) return;
+      const list = await api.get(`/stations/${sid}/chargers`);
+      document.getElementById('chargersTable').innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Code</th><th>Connector</th><th>Power</th><th>Price</th><th>Status</th><th>Update Status</th></tr></thead>
+        <tbody>
+          ${list.map(c => `
+            <tr>
+              <td><strong>${c.chargerCode}</strong></td>
+              <td>${c.connectorType} (${c.chargerType})</td>
+              <td>${c.powerRatingKw} kW</td>
+              <td>₹${c.pricePerKwh}</td>
+              <td>${statusBadge(c.status)}</td>
+              <td style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                <button class="btn btn-secondary btn-sm" onclick="setStatus(${c.id}, 'AVAILABLE')">Available</button>
+                <button class="btn btn-secondary btn-sm" onclick="setStatus(${c.id}, 'OCCUPIED')">Occupied</button>
+                <button class="btn btn-danger btn-sm" onclick="setStatus(${c.id}, 'OUT_OF_SERVICE')">Out of Service</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table></div>`;
+    }
+
+    async function setStatus(id, status) {
+      try {
+        await api.put(`/chargers/${id}/status`, { status });
+        showAlert('alertBox', `Charger status updated to ${status}.`, 'success');
+        loadChargers();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    }
+
+    document.getElementById('chargerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      const sid = document.getElementById('stationId').value;
+      try {
+        await api.post(`/stations/${sid}/chargers`, {
+          chargerCode: document.getElementById('chargerCode').value,
+          connectorType: document.getElementById('connectorType').value,
+          chargerType: document.getElementById('chargerType').value,
+          powerRatingKw: parseFloat(document.getElementById('powerRatingKw').value),
+          pricePerKwh: parseFloat(document.getElementById('pricePerKwh').value)
+        });
+        showAlert('alertBox', 'Charger added successfully.', 'success');
+        loadChargers();
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      }
+    });
+  </script>
+</body>
+</html>

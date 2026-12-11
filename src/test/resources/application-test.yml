@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:chargequeue_test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+
+chargequeue:
+  seed:
+    enabled: true
+  external:
+    nominatim:
+      base-url: http://localhost:19999
+    osrm:
+      base-url: http://localhost:19999

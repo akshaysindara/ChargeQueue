@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login – ChargeQueue</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <main class="container" style="max-width: 460px;">
+    <div class="card">
+      <h1 style="font-size: 1.5rem; margin-bottom: 0.35rem;">Sign In to ChargeQueue</h1>
+      <p class="page-subtitle" style="margin-bottom: 1.25rem;">Access your EV profile, bookings, queue status, or admin console.</p>
+
+      <div id="alertBox" class="alert hidden"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" class="form-control" required placeholder="driver@chargequeue.in">
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" required placeholder="Enter your password">
+        </div>
+        <button type="submit" id="submitBtn" class="btn btn-primary" style="width: 100%;">Sign In</button>
+      </form>
+
+      <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="fillDemo('driver@chargequeue.in', 'Driver@123')">Fill Driver Demo</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="fillDemo('admin@chargequeue.in', 'Admin@123')">Fill Admin Demo</button>
+      </div>
+
+      <p style="margin-top: 1rem; font-size: 0.9rem; color: var(--text-muted); text-align: center;">
+        New to ChargeQueue? <a href="/register.html">Create an account</a>
+      </p>
+    </div>
+  </main>
+
+  <div id="footer"></div>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/navbar.js"></script>
+  <script>
+    renderNavbar();
+    renderFooter();
+
+    function fillDemo(email, password) {
+      document.getElementById('email').value = email;
+      document.getElementById('password').value = password;
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alertBox');
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        const res = await api.post('/auth/login', {
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value
+        });
+        auth.saveSession(res);
+        window.location.href = res.role === 'ROLE_ADMIN' ? '/admin-dashboard.html' : '/dashboard.html';
+      } catch (err) {
+        showAlert('alertBox', err.message, 'danger');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

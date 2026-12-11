@@ -1,0 +1,67 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: chargequeue
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/chargequeue?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+
+  sql:
+    init:
+      mode: never
+
+chargequeue:
+  jwt:
+    secret: ${JWT_SECRET:ChargeQueueDefaultDevSecretKeyChangeInProductionEnvironment2026SecureToken!}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080}
+
+  external:
+    nominatim:
+      base-url: ${NOMINATIM_BASE_URL:https://nominatim.openstreetmap.org}
+      user-agent: ${NOMINATIM_USER_AGENT:ChargeQueue-EV-Platform/1.0}
+      timeout-ms: 5000
+    osrm:
+      base-url: ${OSRM_BASE_URL:https://router.project-osrm.org}
+      timeout-ms: 6000
+
+  recommendation:
+    weights:
+      distance: 0.25
+      availability: 0.25
+      compatibility: 0.15
+      charging-speed: 0.15
+      waiting-time: 0.10
+      cost: 0.10
+    default-charging-efficiency: 0.88
+    default-safety-reserve-pct: 15.0
+    route-corridor-km: 15.0
+
+  queue:
+    weights:
+      battery-urgency: 0.45
+      waiting-time: 0.35
+      charging-requirement: 0.20
+    aging-max-minutes: 120.0
+    allocation-hold-minutes: 15
+    booking-grace-minutes: 20
+
+  seed:
+    enabled: ${SEED_DEMO_DATA:true}
